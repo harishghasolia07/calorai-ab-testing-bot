@@ -1,0 +1,65 @@
+{
+  "name": "CalorAI Telegram Bot - Complete",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "rules": [
+            {
+              "value": "/start",
+              "operation": "startsWith"
+            },
+            {
+              "value": "/meal",
+              "operation": "startsWith"
+            },
+            {
+              "value": "/today",
+              "operation": "startsWith"
+            },
+            {
+              "value": "/history",
+              "operation": "startsWith"
+            },
+            {
+              "value": "/delete",
+              "operation": "startsWith"
+            }
+          ]
+        },
+        "fallbackOutput": "extra",
+        "mode": "rules",
+        "dataPropertyName": "={{$json.message.text}}"
+      },
+      "id": "switch-command",
+      "name": "Switch Command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [470, 300]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

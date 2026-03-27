@@ -1,0 +1,754 @@
+{
+  "name": "CalorAI Telegram Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message", "callback_query"],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "webhookId": "calorai-bot"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "start-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-start-command",
+      "name": "Is /start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3001/api/users/telegram/{{ $json.message.from.id }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"username\": \"{{ $json.message.from.username || $json.message.from.first_name }}\",\n  \"ab_group\": \"{{ Math.random() < 0.5 ? 'control' : 'test' }}\"\n}",
+        "options": {}
+      },
+      "id": "create-user",
+      "name": "Create/Get User",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3001/api/events",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"user_id\": \"{{ $json.id }}\",\n  \"event_name\": \"user_assigned\",\n  \"event_data\": {\n    \"ab_group\": \"{{ $json.ab_group }}\",\n    \"telegram_id\": {{ $('Telegram Trigger').item.json.message.from.id }}\n  }\n}",
+        "options": {}
+      },
+      "id": "log-assignment-event",
+      "name": "Log Assignment Event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [910, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-test-group",
+              "leftValue": "={{ $('Create/Get User').item.json.ab_group }}",
+              "rightValue": "test",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-ab-group",
+      "name": "Is Test Group?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1130, 180]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Welcome to CalorAI! \n\nI'm here to help you track your meals and achieve your health goals.\n\nCommands:\n/meal <description> - Log a meal\n/today - View today's meals\n/edit <id> <description> - Edit a meal\n/delete <id> - Delete a meal\n/history - View last 7 days\n\nStart by logging your first meal!",
+        "additionalFields": {}
+      },
+      "id": "control-welcome",
+      "name": "Control Welcome",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1350, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Welcome to CalorAI! \n\nLet's personalize your experience with a quick setup.\n\nWhat's your primary health goal?",
+        "additionalFields": {
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Weight Loss",
+                      "additionalFields": {
+                        "callbackData": "goal_weight_loss"
+                      }
+                    },
+                    {
+                      "text": "Muscle Gain",
+                      "additionalFields": {
+                        "callbackData": "goal_muscle_gain"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "Maintain Health",
+                      "additionalFields": {
+                        "callbackData": "goal_maintain"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "test-onboarding-step1",
+      "name": "Test Onboarding Step 1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1350, 60]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-callback",
+              "leftValue": "={{ $json.callback_query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-callback",
+      "name": "Is Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "goal-callback",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": "goal_",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-goal-callback",
+      "name": "Is Goal Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [690, 500]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:3001/api/users/{{ $json.callback_query.from.id }}/onboarding",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"current_step\": 2,\n  \"health_goal\": \"{{ $json.callback_query.data.replace('goal_', '') }}\"\n}",
+        "options": {}
+      },
+      "id": "save-goal",
+      "name": "Save Goal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [910, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "Great choice! \n\nHow many meals do you typically eat per day?",
+        "additionalFields": {
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "2 meals",
+                      "additionalFields": {
+                        "callbackData": "meals_2"
+                      }
+                    },
+                    {
+                      "text": "3 meals",
+                      "additionalFields": {
+                        "callbackData": "meals_3"
+                      }
+                    },
+                    {
+                      "text": "4+ meals",
+                      "additionalFields": {
+                        "callbackData": "meals_4"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "onboarding-step2",
+      "name": "Onboarding Step 2",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1130, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "meals-callback",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": "meals_",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-meals-callback",
+      "name": "Is Meals Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [690, 700]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:3001/api/users/{{ $json.callback_query.from.id }}/onboarding",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"current_step\": 3,\n  \"meals_per_day\": {{ parseInt($json.callback_query.data.replace('meals_', '')) }},\n  \"completed_at\": \"{{ new Date().toISOString() }}\"\n}",
+        "options": {}
+      },
+      "id": "save-meals",
+      "name": "Save Meals Preference",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [910, 700]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "Awesome! You're all set! \n\nI'll help you track your meals and reach your health goals.\n\nCommands:\n/meal <description> - Log a meal\n/today - View today's meals\n/edit <id> <description> - Edit a meal\n/delete <id> - Delete a meal\n/history - View last 7 days\n\nStart by logging your first meal with /meal!",
+        "additionalFields": {}
+      },
+      "id": "onboarding-complete",
+      "name": "Onboarding Complete",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1130, 700]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "meal-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/meal",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-meal-command",
+      "name": "Is /meal?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 900]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:3001/api/users/{{ $json.message.from.id }}/meals",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"description\": \"{{ $json.message.text.replace('/meal ', '').replace('/meal', '') }}\"\n}",
+        "options": {}
+      },
+      "id": "create-meal",
+      "name": "Create Meal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 900]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Meal logged! \n\n{{ $json.description }}\n\nID: {{ $json.id.substring(0, 8) }}\nTime: {{ new Date($json.logged_at).toLocaleTimeString() }}",
+        "additionalFields": {}
+      },
+      "id": "meal-confirmation",
+      "name": "Meal Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [910, 900]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "today-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/today",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-today-command",
+      "name": "Is /today?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 1100]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:3001/api/users/{{ $json.message.from.id }}/meals?date={{ new Date().toISOString().split('T')[0] }}",
+        "options": {}
+      },
+      "id": "get-today-meals",
+      "name": "Get Today's Meals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 1100]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Today's Meals:\n\n{{ $json.length === 0 ? 'No meals logged yet today. Use /meal to log your first meal!' : $json.map((m, i) => `${i+1}. ${m.description}\\n   ID: ${m.id.substring(0,8)} | ${new Date(m.logged_at).toLocaleTimeString()}`).join('\\n\\n') }}",
+        "additionalFields": {}
+      },
+      "id": "show-today-meals",
+      "name": "Show Today's Meals",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [910, 1100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "delete-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/delete",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-delete-command",
+      "name": "Is /delete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 1300]
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=http://host.docker.internal:3001/api/meals/{{ $json.message.text.replace('/delete ', '') }}",
+        "options": {}
+      },
+      "id": "delete-meal",
+      "name": "Delete Meal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 1300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "Meal deleted successfully!",
+        "additionalFields": {}
+      },
+      "id": "delete-confirmation",
+      "name": "Delete Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [910, 1300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "edit-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/edit",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-edit-command",
+      "name": "Is /edit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 1500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.item.json.message.text;\nconst parts = text.replace('/edit ', '').split(' ');\nconst mealId = parts[0];\nconst newDescription = parts.slice(1).join(' ');\n\nreturn {\n  mealId,\n  newDescription,\n  chatId: $input.item.json.message.chat.id\n};"
+      },
+      "id": "parse-edit",
+      "name": "Parse Edit Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [690, 1500]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=http://host.docker.internal:3001/api/meals/{{ $json.mealId }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"description\": \"{{ $json.newDescription }}\"\n}",
+        "options": {}
+      },
+      "id": "update-meal",
+      "name": "Update Meal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [910, 1500]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Edit Command').item.json.chatId }}",
+        "text": "=Meal updated!\n\nNew description: {{ $json.description }}",
+        "additionalFields": {}
+      },
+      "id": "edit-confirmation",
+      "name": "Edit Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1130, 1500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "history-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/history",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-history-command",
+      "name": "Is /history?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [470, 1700]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:3001/api/users/{{ $json.message.from.id }}/meals?limit=50",
+        "options": {}
+      },
+      "id": "get-history",
+      "name": "Get Meal History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 1700]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Meal History (Last 7 days):\n\n{{ $json.length === 0 ? 'No meals logged yet.' : $json.slice(0, 20).map((m, i) => `${i+1}. ${m.description}\\n   ${new Date(m.logged_at).toLocaleDateString()} ${new Date(m.logged_at).toLocaleTimeString()}`).join('\\n\\n') }}",
+        "additionalFields": {}
+      },
+      "id": "show-history",
+      "name": "Show History",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [910, 1700]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          { "node": "Is /start?", "type": "main", "index": 0 },
+          { "node": "Is Callback?", "type": "main", "index": 0 },
+          { "node": "Is /meal?", "type": "main", "index": 0 },
+          { "node": "Is /today?", "type": "main", "index": 0 },
+          { "node": "Is /delete?", "type": "main", "index": 0 },
+          { "node": "Is /edit?", "type": "main", "index": 0 },
+          { "node": "Is /history?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Is /start?": {
+      "main": [
+        [{ "node": "Create/Get User", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Create/Get User": {
+      "main": [
+        [{ "node": "Log Assignment Event", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Assignment Event": {
+      "main": [
+        [{ "node": "Is Test Group?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is Test Group?": {
+      "main": [
+        [{ "node": "Test Onboarding Step 1", "type": "main", "index": 0 }],
+        [{ "node": "Control Welcome", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is Callback?": {
+      "main": [
+        [
+          { "node": "Is Goal Callback?", "type": "main", "index": 0 },
+          { "node": "Is Meals Callback?", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    },
+    "Is Goal Callback?": {
+      "main": [
+        [{ "node": "Save Goal", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Save Goal": {
+      "main": [
+        [{ "node": "Onboarding Step 2", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is Meals Callback?": {
+      "main": [
+        [{ "node": "Save Meals Preference", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Save Meals Preference": {
+      "main": [
+        [{ "node": "Onboarding Complete", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is /meal?": {
+      "main": [
+        [{ "node": "Create Meal", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Create Meal": {
+      "main": [
+        [{ "node": "Meal Confirmation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is /today?": {
+      "main": [
+        [{ "node": "Get Today's Meals", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Get Today's Meals": {
+      "main": [
+        [{ "node": "Show Today's Meals", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is /delete?": {
+      "main": [
+        [{ "node": "Delete Meal", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Delete Meal": {
+      "main": [
+        [{ "node": "Delete Confirmation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is /edit?": {
+      "main": [
+        [{ "node": "Parse Edit Command", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Parse Edit Command": {
+      "main": [
+        [{ "node": "Update Meal", "type": "main", "index": 0 }]
+      ]
+    },
+    "Update Meal": {
+      "main": [
+        [{ "node": "Edit Confirmation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is /history?": {
+      "main": [
+        [{ "node": "Get Meal History", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Get Meal History": {
+      "main": [
+        [{ "node": "Show History", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2026-03-26T12:00:00.000Z",
+  "versionId": "1"
+}

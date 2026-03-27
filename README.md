@@ -20,24 +20,29 @@ This project implements a complete CalorAI solution to test the hypothesis that 
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐  │
 │  │  Telegram    │  │  Expo Go     │  │  Analytics Dashboard │  │
 │  │  Bot         │  │  Mobile App  │  │  (Next.js)           │  │
-│  └──────────────┘  └──────────────┘  └──────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
+│  └──────┬───────┘  └──────┬───────┘  └──────────┬───────────┘  │
+└─────────┼─────────────────┼─────────────────────┼───────────────┘
+          │                 │                     │
+          ▼                 ▼                     ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      n8n Workflow Engine                         │
-│  • Telegram Webhook Handler                                      │
-│  • A/B Test Assignment (Statsig)                                │
-│  • Meal CRUD Operations                                         │
+│  • Telegram Webhook Handler  •  A/B Test Assignment (Statsig)   │
 │  • Push Notification Scheduler                                  │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
+└─────────────────────────┬───────────────────────────────────────┘
+                          │
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                   REST API Server (Express)                      │
+│  • User Management     • Meal CRUD      • Event Logging         │
+│  • Analytics Endpoints • Push Token Management                 │
+└─────────────────────────┬───────────────────────────────────────┘
+                          │
+                          ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                      External Services                           │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐  │
-│  │   Statsig    │  │   Supabase   │  │  Expo Push Service   │  │
-│  │  (A/B Test)  │  │  (Database)  │  │                      │  │
+│  │   Statsig    │  │   Neon DB    │  │  Expo Push Service   │  │
+│  │  (A/B Test)  │  │ (PostgreSQL) │  │                      │  │
 │  └──────────────┘  └──────────────┘  └──────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -48,7 +53,8 @@ This project implements a complete CalorAI solution to test the hypothesis that 
 |-----------|------------|-----|
 | Workflow Engine | n8n (Docker) | Visual workflow builder, native Telegram integration, easy webhook handling |
 | A/B Testing | Statsig | Industry-standard feature flagging and experimentation platform |
-| Database | Supabase | Real-time subscriptions, REST API, Row Level Security |
+| Database | Neon DB (PostgreSQL) | High-performance serverless Postgres, excellent free tier |
+| API Server | Express.js | RESTful API to connect n8n + mobile app to database |
 | Mobile App | Expo + React Native | Cross-platform, fast development, easy push notifications |
 | Dashboard | Next.js + Recharts | SSR, great developer experience, beautiful charts |
 
@@ -60,10 +66,15 @@ CalorAI/
 ├── EVALUATION_PLAN.md        # A/B test evaluation framework
 ├── n8n/
 │   └── workflows/            # Exported n8n workflow JSONs
+├── api-server/               # Express.js REST API
+│   ├── package.json
+│   ├── index.js
+│   └── scripts/
+│       └── migrate.js        # Database migration script
 ├── mobile-app/               # Expo React Native app
 ├── dashboard/                # Next.js analytics dashboard
-└── supabase/
-    └── migrations/           # SQL migration files
+└── supabase/                 # Legacy folder (replaced by Neon)
+    └── migrations/           # SQL migration files (reference)
 ```
 
 ## Setup Instructions
@@ -73,7 +84,7 @@ CalorAI/
 - Docker installed
 - Node.js 18+ installed
 - Telegram account
-- Supabase account (free tier works)
+- Neon DB account (free tier works)
 - Statsig account (free tier works)
 
 ### 1. Clone and Setup
@@ -83,18 +94,19 @@ git clone https://github.com/your-username/calorai.git
 cd calorai
 ```
 
-### 2. Set Up Supabase
+### 2. Set Up Neon DB
 
-1. Create a new project at [supabase.com](https://supabase.com)
-2. Go to SQL Editor and run the migration:
+1. Create a new project at [neon.tech](https://neon.tech)
+2. Get your connection string from the dashboard
+3. Set up the API server:
    ```bash
-   cat supabase/migrations/001_initial_schema.sql
-   # Copy and paste into Supabase SQL Editor
+   cd api-server
+   npm install
+   cp .env.example .env
+   # Edit .env with your DATABASE_URL
+   npm run migrate
+   npm run dev
    ```
-3. Get your credentials from Settings > API:
-   - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
 
 ### 3. Set Up Statsig
 
@@ -126,7 +138,7 @@ ngrok http 5678
 2. Import workflows from `n8n/workflows/`
 3. Configure credentials:
    - Telegram Bot Token
-   - Supabase URL and Service Role Key
+   - API Server URL (http://localhost:3001)
    - Statsig Server Secret Key
 
 ### 7. Set Up Mobile App
@@ -135,7 +147,7 @@ ngrok http 5678
 cd mobile-app
 npm install
 cp .env.example .env.local
-# Edit .env.local with your Supabase credentials
+# Edit .env.local with your API server URL
 npx expo start
 ```
 
@@ -145,7 +157,7 @@ npx expo start
 cd dashboard
 npm install
 cp .env.example .env.local
-# Edit .env.local with your Supabase credentials
+# Edit .env.local with your API server URL
 npm run dev
 ```
 
@@ -153,17 +165,25 @@ npm run dev
 
 Create `.env` files in each project directory:
 
+**API Server (`api-server/.env`):**
 ```env
-# Supabase
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+# Database
+DATABASE_URL=postgresql://username:password@your-neon-db.neon.tech/database?sslmode=require
 
-# Statsig
-STATSIG_SERVER_SECRET_KEY=secret-your-key
+# Server
+PORT=3001
+NODE_ENV=development
+```
 
-# Telegram
-TELEGRAM_BOT_TOKEN=your-bot-token
+**n8n (configure via UI):**
+- Telegram Bot Token
+- Statsig Server Secret Key
+- API Server Base URL: `http://localhost:3001`
+
+**Mobile App & Dashboard:**
+```env
+# API Server
+API_BASE_URL=http://localhost:3001
 
 # Expo (for push notifications)
 EXPO_ACCESS_TOKEN=your-expo-token
@@ -197,7 +217,7 @@ See [EVALUATION_PLAN.md](./EVALUATION_PLAN.md) for the complete evaluation frame
 
 ### Trade-offs
 - **n8n over custom server**: Chose n8n for visual workflow editing and faster iteration, sacrificing some flexibility
-- **Supabase over custom DB**: Real-time subscriptions and managed infrastructure save time, but add dependency
+- **Neon DB + Express API**: Custom REST API provides full control but requires more setup than Supabase's built-in features
 - **3-step onboarding**: Kept short to minimize drop-off, but may not capture all useful preferences
 
 ## Time Breakdown
