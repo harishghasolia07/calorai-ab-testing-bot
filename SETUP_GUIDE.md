@@ -18,7 +18,7 @@ curl --version
 
 ### Install Project Dependencies
 ```bash
-cd "/media/harish/My Disk/Internships Assignments/CalorAI"
+cd "/path/to/your/CalorAI"
 
 # Install API server dependencies
 cd api-server
@@ -36,15 +36,23 @@ npm install
 cd ..
 ```
 
-### Verify Environment Configuration
+### Setup Environment Variables
 ```bash
-# Check .env.local exists and has correct values
-cat .env.local
+# Copy .env.example to .env.local and fill in your credentials
+cp .env.local.example .env.local
 
-# Should contain:
-# statsig_server_key=secret-6yqGNJZoomdU4KwrQJtflCo4qTfomXOBHaTgbFG5Xjs
-# bot_token=8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU
-# neon_connection_string=postgresql://neondb_owner:npg_VMbWdH4BEcU2@ep-cool-voice-a12taxvl-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+# Edit with your actual values:
+# - Get Statsig key from: https://console.statsig.com/
+# - Get Bot token from: @BotFather on Telegram
+# - Get Neon connection string from: https://neon.tech/
+nano .env.local
+```
+
+**Your .env.local should contain:**
+```bash
+statsig_server_key=YOUR_STATSIG_SERVER_KEY_HERE
+bot_token=YOUR_TELEGRAM_BOT_TOKEN_HERE
+neon_connection_string=YOUR_NEON_DATABASE_URL_HERE
 ```
 
 ---
@@ -141,27 +149,35 @@ curl http://localhost:5678/healthz
 # Get current ngrok URL
 WEBHOOK_URL=$(curl -s http://127.0.0.1:4040/api/tunnels | python3 -c "import sys,json; print(json.load(sys.stdin)['tunnels'][0]['public_url'])")
 
-# Set webhook (replace workflow ID if different)
-curl -X POST "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU/setWebhook" \
+# Get your bot token from .env.local
+BOT_TOKEN=$(grep bot_token .env.local | cut -d'=' -f2)
+
+# Get your n8n workflow webhook ID (from n8n UI)
+WORKFLOW_WEBHOOK_ID="YOUR_WORKFLOW_WEBHOOK_ID"
+
+# Set webhook
+curl -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
   -H "Content-Type: application/json" \
-  -d "{\"url\": \"$WEBHOOK_URL/webhook/69ae73c8-532c-4d6b-bb9d-514be8d218db\"}"
+  -d "{\"url\": \"$WEBHOOK_URL/webhook/$WORKFLOW_WEBHOOK_ID\"}"
 
 # Verify webhook is set
-curl -s "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU/getWebhookInfo" | python3 -m json.tool
+curl -s "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo" | python3 -m json.tool
 ```
 
 **Expected Output**: Should show webhook URL is set without errors.
 
 ---
 
-## 🗄️ Step 4: Setup Database (Already Done)
+## 🗄️ Step 4: Setup Database
 
-The Neon database is already configured. To verify:
+The Neon database is already configured via environment variables.
 
 ```bash
-# Test database connection (optional)
-# psql "postgresql://neondb_owner:npg_VMbWdH4BEcU2@ep-cool-voice-a12taxvl-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
-echo "Database is pre-configured and ready"
+# Test database connection (optional - requires psql installed)
+# CONNECTION_STRING=$(grep neon_connection_string .env.local | cut -d'=' -f2)
+# psql "$CONNECTION_STRING"
+
+echo "Database is configured via .env.local"
 ```
 
 ---
@@ -169,7 +185,7 @@ echo "Database is pre-configured and ready"
 ## 🚀 Step 5: Start API Server
 
 ```bash
-cd "/media/harish/My Disk/Internships Assignments/CalorAI/api-server"
+cd api-server
 
 # Kill any existing API server
 pkill -f "node index.js" 2>/dev/null || true
@@ -200,7 +216,7 @@ xdg-open http://localhost:5678
 ### Configure Telegram Trigger Node
 1. **Click on "Telegram Trigger" node**
 2. **Create new credential** or **update existing**:
-   - **Bot Token**: `8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU`
+   - **Bot Token**: Use your bot token from .env.local
 3. **Save the credential**
 
 ### Configure HTTP Request Node
@@ -209,10 +225,6 @@ xdg-open http://localhost:5678
 3. **Set Method**: `POST`
 4. **Set Headers**: `Content-Type: application/json`
 5. **Save the node**
-
-### Configure Statsig/Response Nodes
-1. **Update any Statsig credentials** if needed
-2. **Ensure all nodes are connected** properly
 
 ### Activate Workflow
 1. **Find toggle switch** in top-right (near "Published")
@@ -226,20 +238,17 @@ xdg-open http://localhost:5678
 ### Verify All Services Running
 ```bash
 # Check API server (new terminal)
-curl http://localhost:3001/api/users
-# Expected: {"error":"Route not found"} (means server is running)
+curl http://localhost:3001/health
 
 # Check n8n
 curl http://localhost:5678/healthz
-# Expected: {"status":"ok"}
 
 # Check ngrok tunnel
 curl -s http://127.0.0.1:4040/api/tunnels | python3 -m json.tool
-# Expected: Shows tunnel details
 
-# Check webhook
-curl -s "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU/getWebhookInfo" | python3 -m json.tool
-# Expected: Shows webhook URL without errors
+# Check webhook (use your bot token)
+BOT_TOKEN=$(grep bot_token .env.local | cut -d'=' -f2)
+curl -s "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo" | python3 -m json.tool
 ```
 
 ### Test Telegram Bot
@@ -261,12 +270,7 @@ curl -s "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVy
    ```
    /today
    /history
-   ```
-
-4. **Edit Commands**:
-   ```
-   /edit 1 Updated breakfast
-   /delete 2
+   /stats
    ```
 
 ---
@@ -275,7 +279,7 @@ curl -s "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVy
 
 ```bash
 # New terminal
-cd "/media/harish/My Disk/Internships Assignments/CalorAI/mobile-app"
+cd mobile-app
 
 # Start Expo
 npx expo start
@@ -290,7 +294,7 @@ npx expo start
 
 ```bash
 # New terminal
-cd "/media/harish/My Disk/Internships Assignments/CalorAI/dashboard"
+cd dashboard
 
 # Start dashboard
 npm run dev
@@ -311,81 +315,27 @@ npm run dev
 6. ✅ **Meal logging** works
 7. ✅ **Database** stores data
 
-### Check Logs if Issues
-```bash
-# API server logs
-# (Check the terminal where npm run dev is running)
-
-# n8n logs
-docker logs n8n
-
-# ngrok logs
-tail -f /tmp/ngrok.log
-
-# n8n execution logs
-# (Check in n8n web interface under "Executions")
-```
-
 ---
 
-## 🛠️ Troubleshooting Commands
+## 🔒 Security Notes
 
-### Restart Everything
-```bash
-# 1. Stop all services
-pkill -f "node index.js"  # API server
-docker stop n8n
-pkill ngrok
+**IMPORTANT:** Never commit these files with real credentials:
+- `.env.local` (already in .gitignore)
+- Any files containing bot tokens, API keys, or database passwords
+- Always use placeholder values in documentation
 
-# 2. Start ngrok
-nohup ngrok http 5678 --log=stdout > /tmp/ngrok.log 2>&1 &
-sleep 5
-
-# 3. Get new webhook URL and restart n8n
-WEBHOOK_URL=$(curl -s http://127.0.0.1:4040/api/tunnels | python3 -c "import sys,json; print(json.load(sys.stdin)['tunnels'][0]['public_url'])")
-docker rm n8n
-docker run -d --name n8n -p 5678:5678 \
-  -e WEBHOOK_URL="$WEBHOOK_URL" \
-  -v n8n_data:/home/node/.n8n \
-  n8nio/n8n
-sleep 10
-
-# 4. Update webhook
-curl -X POST "https://api.telegram.org/bot8641720936:AAHvlZW0fFYZPDRxNnQNThc5baqeHSVyVZU/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d "{\"url\": \"$WEBHOOK_URL/webhook/69ae73c8-532c-4d6b-bb9d-514be8d218db\"}"
-
-# 5. Start API server
-cd "/media/harish/My Disk/Internships Assignments/CalorAI/api-server"
-npm run dev
-```
-
-### Check Process Status
-```bash
-# Check what's running
-lsof -i :3001  # API server
-lsof -i :5678  # n8n
-lsof -i :4040  # ngrok admin
-ps aux | grep ngrok
-docker ps
-```
+**Credentials to Keep Secret:**
+- Telegram Bot Token
+- Statsig Server Key
+- Neon Database Connection String
+- Any API keys or passwords
 
 ---
 
 ## 📝 Important Notes
 
-- **Keep terminals open**: API server and any other services need to stay running
-- **ngrok URL changes**: If you restart ngrok, you need to update the webhook
+- **Keep terminals open**: API server and services need to stay running
+- **ngrok URL changes**: If you restart ngrok, update the webhook
 - **n8n must be Active**: Toggle must be on for webhooks to work
 - **Docker required**: n8n runs in Docker container
-- **Bot token**: Must match in .env.local and n8n credentials
-
-## 🎯 Success Criteria
-
-When everything works:
-- ✅ Bot responds to `/start` with A/B assignment
-- ✅ `/meal` commands log to database
-- ✅ `/today` shows logged meals
-- ✅ API endpoints return data
-- ✅ Mobile app syncs (if tested)
-- ✅ Dashboard shows analytics (if tested)
+- **Environment variables**: All credentials in .env.local
